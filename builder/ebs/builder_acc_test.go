@@ -2027,17 +2027,21 @@ const testBuilderAccSessionManagerInterface = `
 }
 `
 
-const testBuilderAccSSMWithReboot = `
-source "amazon-ebs" "test" {
-	ami_name             = "%s"
+const hcBaseSourceAMIFilter = `	
 	source_ami_filter {
 		filters = {
-			name                = "hc-base-ubuntu-2204-*"
-			architecture        = "x86_64"
+			name         = "hc-base-ubuntu-2204-*"
+			architecture = "x86_64"
 		}
 		owners      = ["888995627335"] # hc-ami_prod
 		most_recent = true
 	}
+`
+
+const testBuilderAccSSMWithReboot = `
+source "amazon-ebs" "test" {
+	ami_name             = "%s"
+` + hcBaseSourceAMIFilter + `	
 	instance_type        = "m3.medium"
 	region               = "us-east-1"
 	ssh_username         = "ubuntu"
@@ -2124,14 +2128,7 @@ build {
 const testIMDSv2Support = `
 source "amazon-ebs" "test" {
 	ami_name             = "%s"
-	source_ami_filter {
-		filters = {
-			name                = "hc-base-ubuntu-2204-*"
-			architecture        = "x86_64"
-		}
-		owners      = ["888995627335"] # hc-ami_prod
-		most_recent = true
-	}
+` + hcBaseSourceAMIFilter + `	
 	instance_type        = "m3.medium"
 	region               = "us-east-1"
 	ssh_username         = "ubuntu"
@@ -2149,14 +2146,7 @@ build {
 const testAMIRunTagsCopyKeepRunTags = `
 source "amazon-ebs" "test" {
 	region        = "us-east-1"
-	source_ami_filter {
-		filters = {
-			name                = "hc-base-ubuntu-2204-*"
-			architecture        = "x86_64"
-		}
-		owners      = ["888995627335"] # hc-ami_prod
-		most_recent = true
-	}
+` + hcBaseSourceAMIFilter + `	
 	instance_type = "m3.medium"
 	ami_name      = "%s"
 	communicator  = "ssh"
@@ -2181,14 +2171,7 @@ build {
 const testAMIRunTagsCopyKeepTags = `
 source "amazon-ebs" "test" {
 	region        = "us-east-1"
-	source_ami_filter {
-		filters = {
-			name                = "hc-base-ubuntu-2204-*"
-			architecture        = "x86_64"
-		}
-		owners      = ["888995627335"] # hc-ami_prod
-		most_recent = true
-	}
+` + hcBaseSourceAMIFilter + `	
 	instance_type = "m3.medium"
 	ami_name      = "%s"
 	communicator  = "ssh"
@@ -2230,14 +2213,7 @@ build {
 const sshPasswordEnabledAMI = `
 source "amazon-ebs" "test" {
 	region        = "us-east-1"
-	source_ami_filter {
-		filters = {
-			name                = "hc-base-ubuntu-2204-*"
-			architecture        = "x86_64"
-		}
-		owners      = ["888995627335"] # hc-ami_prod
-		most_recent = true
-	}
+` + hcBaseSourceAMIFilter + `	
 	instance_type = "m3.medium"
 	ami_name      = "%s"
 	communicator  = "ssh"
