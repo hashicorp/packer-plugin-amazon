@@ -992,12 +992,10 @@ func TestAccBuilder_PrivateKeyFile(t *testing.T) {
 		Name:   fmt.Sprintf("packer-pkey-file-acc-test-%d", time.Now().Unix()),
 	}
 
-	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile()
+	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile(t)
 	if err != nil {
 		t.Fatalf("failed to generate SSH key file: %s", err)
 	}
-
-	defer os.Remove(sshFile)
 
 	testcase := &acctest.PluginTestCase{
 		Name:     "amazon-ebs_test_private_key_file",
@@ -1023,12 +1021,10 @@ func TestAccBuilder_PrivateKeyFileWithReboot(t *testing.T) {
 		Name:   fmt.Sprintf("packer-pkey-file-reboot-acc-test-%d", time.Now().Unix()),
 	}
 
-	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile()
+	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile(t)
 	if err != nil {
 		t.Fatalf("failed to generate SSH key file: %s", err)
 	}
-
-	defer os.Remove(sshFile)
 
 	testcase := &acctest.PluginTestCase{
 		Name:     "amazon-ebs_test_private_key_file_reboot",
