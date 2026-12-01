@@ -10,10 +10,13 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"path/filepath"
+	"testing"
 )
 
-func GenerateSSHPrivateKeyFile() (string, error) {
-	outFile := fmt.Sprintf("%s/temp_key", os.TempDir())
+func GenerateSSHPrivateKeyFile(t testing.TB) (string, error) {
+	t.Helper()
+	outFile := filepath.Join(t.TempDir(), "temp_key")
 
 	priv, err := rsa.GenerateKey(rand.Reader, 4096)
 	if err != nil {

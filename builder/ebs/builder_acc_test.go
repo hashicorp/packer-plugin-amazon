@@ -992,12 +992,10 @@ func TestAccBuilder_PrivateKeyFile(t *testing.T) {
 		Name:   fmt.Sprintf("packer-pkey-file-acc-test-%d", time.Now().Unix()),
 	}
 
-	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile()
+	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile(t)
 	if err != nil {
 		t.Fatalf("failed to generate SSH key file: %s", err)
 	}
-
-	defer os.Remove(sshFile)
 
 	testcase := &acctest.PluginTestCase{
 		Name:     "amazon-ebs_test_private_key_file",
@@ -1023,12 +1021,10 @@ func TestAccBuilder_PrivateKeyFileWithReboot(t *testing.T) {
 		Name:   fmt.Sprintf("packer-pkey-file-reboot-acc-test-%d", time.Now().Unix()),
 	}
 
-	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile()
+	sshFile, err := amazon_acc.GenerateSSHPrivateKeyFile(t)
 	if err != nil {
 		t.Fatalf("failed to generate SSH key file: %s", err)
 	}
-
-	defer os.Remove(sshFile)
 
 	testcase := &acctest.PluginTestCase{
 		Name:     "amazon-ebs_test_private_key_file_reboot",
@@ -2031,10 +2027,21 @@ const testBuilderAccSessionManagerInterface = `
 }
 `
 
+const hcBaseSourceAMIFilter = `	
+	source_ami_filter {
+		filters = {
+			name         = "hc-base-ubuntu-2204-*"
+			architecture = "x86_64"
+		}
+		owners      = ["888995627335"] # hc-ami_prod
+		most_recent = true
+	}
+`
+
 const testBuilderAccSSMWithReboot = `
 source "amazon-ebs" "test" {
 	ami_name             = "%s"
-	source_ami           = "ami-0b4a8cd67f04e48b7" #  hc-base-ubuntu-2204-20260330144317
+` + hcBaseSourceAMIFilter + `	
 	instance_type        = "m3.medium"
 	region               = "us-east-1"
 	ssh_username         = "ubuntu"
@@ -2121,7 +2128,7 @@ build {
 const testIMDSv2Support = `
 source "amazon-ebs" "test" {
 	ami_name             = "%s"
-	source_ami           = "ami-0b4a8cd67f04e48b7" #  hc-base-ubuntu-2204-20260330144317
+` + hcBaseSourceAMIFilter + `	
 	instance_type        = "m3.medium"
 	region               = "us-east-1"
 	ssh_username         = "ubuntu"
@@ -2139,7 +2146,7 @@ build {
 const testAMIRunTagsCopyKeepRunTags = `
 source "amazon-ebs" "test" {
 	region        = "us-east-1"
-	source_ami    = "ami-0b4a8cd67f04e48b7" #  hc-base-ubuntu-2204-20260330144317
+` + hcBaseSourceAMIFilter + `	
 	instance_type = "m3.medium"
 	ami_name      = "%s"
 	communicator  = "ssh"
@@ -2164,7 +2171,7 @@ build {
 const testAMIRunTagsCopyKeepTags = `
 source "amazon-ebs" "test" {
 	region        = "us-east-1"
-	source_ami    = "ami-0b4a8cd67f04e48b7" #  hc-base-ubuntu-2204-20260330144317
+` + hcBaseSourceAMIFilter + `	
 	instance_type = "m3.medium"
 	ami_name      = "%s"
 	communicator  = "ssh"
@@ -2206,7 +2213,7 @@ build {
 const sshPasswordEnabledAMI = `
 source "amazon-ebs" "test" {
 	region        = "us-east-1"
-	source_ami    = "ami-0b4a8cd67f04e48b7" #  hc-base-ubuntu-2204-20260330144317
+` + hcBaseSourceAMIFilter + `	
 	instance_type = "m3.medium"
 	ami_name      = "%s"
 	communicator  = "ssh"
