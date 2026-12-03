@@ -73,14 +73,15 @@ type StepRunSpotInstance struct {
 // into the other. THANKS AMAZON.
 func castBlockDeviceToRequest(bd *ec2types.EbsBlockDevice) *ec2types.LaunchTemplateEbsBlockDeviceRequest {
 	out := &ec2types.LaunchTemplateEbsBlockDeviceRequest{
-		DeleteOnTermination: bd.DeleteOnTermination,
-		Encrypted:           bd.Encrypted,
-		Iops:                bd.Iops,
-		KmsKeyId:            bd.KmsKeyId,
-		SnapshotId:          bd.SnapshotId,
-		Throughput:          bd.Throughput,
-		VolumeSize:          bd.VolumeSize,
-		VolumeType:          bd.VolumeType,
+		DeleteOnTermination:      bd.DeleteOnTermination,
+		Encrypted:                bd.Encrypted,
+		Iops:                     bd.Iops,
+		KmsKeyId:                 bd.KmsKeyId,
+		SnapshotId:               bd.SnapshotId,
+		Throughput:               bd.Throughput,
+		VolumeInitializationRate: bd.VolumeInitializationRate,
+		VolumeSize:               bd.VolumeSize,
+		VolumeType:               bd.VolumeType,
 	}
 	return out
 }
@@ -95,6 +96,9 @@ func (s *StepRunSpotInstance) CreateTemplateData(userData *string, az string,
 	// LaunchTemplateEbsBlockDeviceRequest, and on the other, it contains an
 	// EbsBlockDevice.
 	var launchMappingRequests []ec2types.LaunchTemplateBlockDeviceMappingRequest
+	if image, ok := state.Get("source_image").(*ec2types.Image); ok {
+		filterVolumeInitializationRateForImage(blockDeviceMappings, image)
+	}
 	for _, mapping := range blockDeviceMappings {
 		launchRequest := ec2types.LaunchTemplateBlockDeviceMappingRequest{
 			DeviceName:  mapping.DeviceName,
