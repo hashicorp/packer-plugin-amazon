@@ -180,6 +180,9 @@ func (s *StepRegisterAMI) combineDevices(snapshotIds map[string]string) []ec2typ
 			device.Ebs.Encrypted = nil
 			device.Ebs.KmsKeyId = nil
 		}
+		if device.Ebs != nil {
+			device.Ebs.VolumeInitializationRate = nil
+		}
 		if *device.DeviceName == s.RootDevice.SourceDeviceName {
 			device.DeviceName = aws.String(s.RootDevice.DeviceName)
 		}

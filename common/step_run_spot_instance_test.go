@@ -116,6 +116,44 @@ func TestCreateTemplateData(t *testing.T) {
 	}
 }
 
+func TestCreateTemplateData_VolumeInitializationRate(t *testing.T) {
+	state := tStateSpot()
+	state.Put("source_image", &ec2types.Image{
+		BlockDeviceMappings: []ec2types.BlockDeviceMapping{
+			{
+				DeviceName: aws.String("/dev/sda1"),
+				Ebs:        &ec2types.EbsBlockDevice{SnapshotId: aws.String("snap-root")},
+			},
+		},
+	})
+	step := getBasicStep()
+	step.LaunchMappings = BlockDevices{
+		{
+			DeviceName:               "/dev/sda1",
+			VolumeType:               "gp3",
+			VolumeInitializationRate: aws.Int32(300),
+		},
+		{
+			DeviceName:               "/dev/sdb",
+			VolumeType:               "gp3",
+			VolumeInitializationRate: aws.Int32(300),
+		},
+	}
+
+	template := step.CreateTemplateData(aws.String("userdata"), "az", state,
+		&ec2types.LaunchTemplateInstanceMarketOptionsRequest{})
+	if len(template.BlockDeviceMappings) != 2 {
+		t.Fatalf("expected 2 block device mappings, got %d", len(template.BlockDeviceMappings))
+	}
+	if template.BlockDeviceMappings[0].Ebs.VolumeInitializationRate == nil ||
+		*template.BlockDeviceMappings[0].Ebs.VolumeInitializationRate != 300 {
+		t.Fatalf("expected root volume to keep VolumeInitializationRate=300")
+	}
+	if template.BlockDeviceMappings[1].Ebs.VolumeInitializationRate != nil {
+		t.Fatalf("expected non-snapshot volume to omit VolumeInitializationRate")
+	}
+}
+
 func TestCreateTemplateData_NoEphemeral(t *testing.T) {
 	state := tStateSpot()
 	stepRunSpotInstance := getBasicStep()

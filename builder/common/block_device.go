@@ -24,6 +24,9 @@ const (
 	maxIopsGp3    = 80000
 	minThroughput = 125
 	maxThroughput = 2000
+
+	minVolumeInitializationRate = 100
+	maxVolumeInitializationRate = 300
 )
 
 // These will be attached when launching your instance. Your
@@ -98,6 +101,11 @@ type BlockDevice struct {
 	// [Throughput](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_EbsBlockDevice.html)
 	// for more information
 	Throughput *int64 `mapstructure:"throughput" required:"false"`
+	// Specifies the Amazon EBS Provisioned Rate for Volume Initialization, in
+	// MiB/s (valid range: 100 to 300), for snapshot-backed EBS volumes when
+	// launching the build instance. Ignored for non-snapshot volumes and never
+	// carried into the resulting AMI.
+	VolumeInitializationRate *int64 `mapstructure:"volume_initialization_rate" required:"false"`
 	// The virtual device name. See the documentation on
 	// [Block Device Mapping](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-device-mapping-concepts.html)
 	// for more information.
@@ -236,6 +244,12 @@ func (b *BlockDevice) Prepare(ctx *interpolate.Context) error {
 	} else if b.Throughput != nil {
 		return fmt.Errorf("Throughput is only valid for gp3 volumes, %q is of type %s",
 			b.DeviceName, b.VolumeType)
+	}
+
+	if b.VolumeInitializationRate != nil && !b.NoDevice && b.VirtualName == "" &&
+		(*b.VolumeInitializationRate < minVolumeInitializationRate || *b.VolumeInitializationRate > maxVolumeInitializationRate) {
+		return fmt.Errorf("VolumeInitializationRate must be between %d and %d for device %s",
+			minVolumeInitializationRate, maxVolumeInitializationRate, b.DeviceName)
 	}
 
 	_, err := interpolate.RenderInterface(&b, ctx)

@@ -24,6 +24,9 @@ const (
 	maxIopsGp3    = 80000
 	minThroughput = 125
 	maxThroughput = 2000
+
+	minVolumeInitializationRate = 100
+	maxVolumeInitializationRate = 300
 )
 
 // These will be attached when launching your instance. Your
@@ -98,6 +101,11 @@ type BlockDevice struct {
 	// [Throughput](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_EbsBlockDevice.html)
 	// for more information
 	Throughput *int32 `mapstructure:"throughput" required:"false"`
+	// Specifies the Amazon EBS Provisioned Rate for Volume Initialization, in
+	// MiB/s (valid range: 100 to 300), for snapshot-backed EBS volumes when
+	// launching the build instance. Ignored for non-snapshot volumes and never
+	// carried into the resulting AMI.
+	VolumeInitializationRate *int32 `mapstructure:"volume_initialization_rate" required:"false"`
 	// The virtual device name. See the documentation on
 	// [Block Device Mapping](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-device-mapping-concepts.html)
 	// for more information.
@@ -175,6 +183,10 @@ func (blockDevice BlockDevice) BuildEC2BlockDeviceMapping() ec2types.BlockDevice
 		ebsBlockDevice.Throughput = blockDevice.Throughput
 	}
 
+	if blockDevice.VolumeInitializationRate != nil {
+		ebsBlockDevice.VolumeInitializationRate = blockDevice.VolumeInitializationRate
+	}
+
 	// You cannot specify Encrypted if you specify a Snapshot ID
 	if blockDevice.SnapshotId != "" {
 		ebsBlockDevice.SnapshotId = aws.String(blockDevice.SnapshotId)
@@ -238,8 +250,39 @@ func (b *BlockDevice) Prepare(ctx *interpolate.Context) error {
 			b.DeviceName, b.VolumeType)
 	}
 
+	if b.VolumeInitializationRate != nil && !b.NoDevice && b.VirtualName == "" &&
+		(*b.VolumeInitializationRate < minVolumeInitializationRate || *b.VolumeInitializationRate > maxVolumeInitializationRate) {
+		return fmt.Errorf("VolumeInitializationRate must be between %d and %d for device %s",
+			minVolumeInitializationRate, maxVolumeInitializationRate, b.DeviceName)
+	}
+
 	_, err := interpolate.RenderInterface(&b, ctx)
 	return err
+}
+
+func filterVolumeInitializationRateForImage(mappings []ec2types.BlockDeviceMapping, sourceImage *ec2types.Image) {
+	if sourceImage == nil || len(sourceImage.BlockDeviceMappings) == 0 {
+		return
+	}
+
+	snapshotDevices := make(map[string]bool, len(sourceImage.BlockDeviceMappings))
+	for _, bdm := range sourceImage.BlockDeviceMappings {
+		if bdm.DeviceName != nil && bdm.Ebs != nil && bdm.Ebs.SnapshotId != nil && *bdm.Ebs.SnapshotId != "" {
+			snapshotDevices[*bdm.DeviceName] = true
+		}
+	}
+
+	for i := range mappings {
+		ebs := mappings[i].Ebs
+		if ebs == nil || ebs.VolumeInitializationRate == nil {
+			continue
+		}
+		hasSnapshot := ebs.SnapshotId != nil && *ebs.SnapshotId != ""
+		inheritsSnapshot := mappings[i].DeviceName != nil && snapshotDevices[*mappings[i].DeviceName]
+		if !hasSnapshot && !inheritsSnapshot {
+			ebs.VolumeInitializationRate = nil
+		}
+	}
 }
 
 func (bds BlockDevices) Prepare(ctx *interpolate.Context) (errs []error) {

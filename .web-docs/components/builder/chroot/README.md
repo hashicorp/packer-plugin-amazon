@@ -521,6 +521,11 @@ https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-device-mapping-concept
   [Throughput](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_EbsBlockDevice.html)
   for more information
 
+- `volume_initialization_rate` (\*int64) - Specifies the Amazon EBS Provisioned Rate for Volume Initialization, in
+  MiB/s (valid range: 100 to 300), for snapshot-backed EBS volumes when
+  launching the build instance. Ignored for non-snapshot volumes and never
+  carried into the resulting AMI.
+
 - `virtual_name` (string) - The virtual device name. See the documentation on
   [Block Device Mapping](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-device-mapping-concepts.html)
   for more information.

@@ -149,6 +149,8 @@ func (s *StepRunSourceInstance) Run(ctx context.Context, state multistep.StateBa
 		CpuOptions:          cpuOptions,
 	}
 
+	filterVolumeInitializationRateForImage(runOpts.BlockDeviceMappings, image)
+
 	if s.NoEphemeral {
 		// This is only relevant for windows guests. Ephemeral drives by
 		// default are assigned to drive names xvdca-xvdcz.

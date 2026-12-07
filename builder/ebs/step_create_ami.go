@@ -69,6 +69,12 @@ func (s *stepCreateAMI) Run(ctx context.Context, state multistep.StateBag) multi
 		BlockDeviceMappings: config.AMIMappings.BuildEC2BlockDeviceMappings(),
 	}
 
+	for i := range createOpts.BlockDeviceMappings {
+		if createOpts.BlockDeviceMappings[i].Ebs != nil {
+			createOpts.BlockDeviceMappings[i].Ebs.VolumeInitializationRate = nil
+		}
+	}
+
 	if !s.IsRestricted {
 		ec2Tags, err := awscommon.TagMap(s.Tags).EC2Tags(s.Ctx, awsConfig.Region, state)
 		if err != nil {

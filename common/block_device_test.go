@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
 	"github.com/hashicorp/packer-plugin-sdk/template/interpolate"
 )
 
@@ -126,5 +127,106 @@ func TestProvisionedIOPSValidation(t *testing.T) {
 				t.Fatalf("expected error %q, got %v", tt.wantErr, err)
 			}
 		})
+	}
+}
+
+func TestVolumeInitializationRate(t *testing.T) {
+	tests := []struct {
+		name        string
+		device      BlockDevice
+		wantErr     string
+		wantRateSet bool
+	}{
+		{
+			name:        "gp3 valid minimum",
+			device:      BlockDevice{DeviceName: "/dev/sda1", VolumeType: "gp3", VolumeInitializationRate: aws.Int32(100)},
+			wantRateSet: true,
+		},
+		{
+			name:        "gp3 valid maximum",
+			device:      BlockDevice{DeviceName: "/dev/sda1", VolumeType: "gp3", VolumeInitializationRate: aws.Int32(300)},
+			wantRateSet: true,
+		},
+		{
+			name:        "inherited volume type",
+			device:      BlockDevice{DeviceName: "/dev/sda1", VolumeInitializationRate: aws.Int32(200)},
+			wantRateSet: true,
+		},
+		{
+			name:        "below minimum errors",
+			device:      BlockDevice{DeviceName: "/dev/sda1", VolumeType: "gp3", VolumeInitializationRate: aws.Int32(99)},
+			wantErr:     "VolumeInitializationRate must be between 100 and 300 for device /dev/sda1",
+			wantRateSet: true,
+		},
+		{
+			name:        "above maximum errors",
+			device:      BlockDevice{DeviceName: "/dev/sda1", VolumeType: "gp3", VolumeInitializationRate: aws.Int32(301)},
+			wantErr:     "VolumeInitializationRate must be between 100 and 300 for device /dev/sda1",
+			wantRateSet: true,
+		},
+		{
+			name:        "ephemeral device silently ignored",
+			device:      BlockDevice{DeviceName: "/dev/sdb", VirtualName: "ephemeral0", VolumeInitializationRate: aws.Int32(300)},
+			wantRateSet: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.device.Prepare(&interpolate.Context{})
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("expected error %q, got %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			mapping := tt.device.BuildEC2BlockDeviceMapping()
+			hasRate := mapping.Ebs != nil && mapping.Ebs.VolumeInitializationRate != nil
+			if hasRate != tt.wantRateSet {
+				t.Fatalf("expected VolumeInitializationRate set=%t, got %t", tt.wantRateSet, hasRate)
+			}
+		})
+	}
+}
+
+func TestFilterVolumeInitializationRateForImage(t *testing.T) {
+	sourceImage := &ec2types.Image{
+		BlockDeviceMappings: []ec2types.BlockDeviceMapping{
+			{
+				DeviceName: aws.String("/dev/sda1"),
+				Ebs:        &ec2types.EbsBlockDevice{SnapshotId: aws.String("snap-root")},
+			},
+		},
+	}
+
+	mappings := []ec2types.BlockDeviceMapping{
+		{
+			DeviceName: aws.String("/dev/sda1"),
+			Ebs:        &ec2types.EbsBlockDevice{VolumeInitializationRate: aws.Int32(300)},
+		},
+		{
+			DeviceName: aws.String("/dev/sdb"),
+			Ebs:        &ec2types.EbsBlockDevice{SnapshotId: aws.String("snap-data"), VolumeInitializationRate: aws.Int32(200)},
+		},
+		{
+			DeviceName: aws.String("/dev/sdc"),
+			Ebs:        &ec2types.EbsBlockDevice{VolumeInitializationRate: aws.Int32(300)},
+		},
+	}
+
+	filterVolumeInitializationRateForImage(mappings, sourceImage)
+
+	if mappings[0].Ebs.VolumeInitializationRate == nil || *mappings[0].Ebs.VolumeInitializationRate != 300 {
+		t.Fatalf("expected root volume inheriting AMI snapshot to keep VolumeInitializationRate")
+	}
+	if mappings[1].Ebs.VolumeInitializationRate == nil || *mappings[1].Ebs.VolumeInitializationRate != 200 {
+		t.Fatalf("expected explicit snapshot volume to keep VolumeInitializationRate")
+	}
+	if mappings[2].Ebs.VolumeInitializationRate != nil {
+		t.Fatalf("expected non-snapshot volume to have VolumeInitializationRate cleared, got %d", *mappings[2].Ebs.VolumeInitializationRate)
 	}
 }

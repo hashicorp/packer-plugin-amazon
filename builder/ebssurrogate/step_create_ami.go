@@ -192,6 +192,7 @@ func (s *StepCreateAMI) combineDevices() []ec2types.BlockDeviceMapping {
 		// Any encrypted devices will retain their encryption status.
 		if device.Ebs != nil {
 			device.Ebs.KmsKeyId = nil
+			device.Ebs.VolumeInitializationRate = nil
 		}
 
 		devices[*device.DeviceName] = device
