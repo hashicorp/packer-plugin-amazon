@@ -5,6 +5,7 @@ package common
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/ec2"
@@ -15,8 +16,21 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/template/interpolate"
 )
 
+const SharedTagPrefix = "ec2:SharedTag/"
+
 type TagMap map[string]string
 type EC2Tags []*ec2.Tag
+
+func (t EC2Tags) SplitSharedTags() (shared EC2Tags, other EC2Tags) {
+	for _, tag := range t {
+		if strings.HasPrefix(aws.StringValue(tag.Key), SharedTagPrefix) {
+			shared = append(shared, tag)
+		} else {
+			other = append(other, tag)
+		}
+	}
+	return shared, other
+}
 
 func (t EC2Tags) Report(ui packersdk.Ui) {
 	for _, tag := range t {
