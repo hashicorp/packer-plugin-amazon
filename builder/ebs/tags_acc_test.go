@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/hashicorp/go-multierror"
 	amazon_acc "github.com/hashicorp/packer-plugin-amazon/common/acceptance"
 	"github.com/hashicorp/packer-plugin-sdk/acctest"
 )
@@ -144,5 +145,73 @@ const testBuilderTagsAccBasic = `
       }
     }
   ]
+}
+`
+
+func TestAccBuilder_EbsSharedTags(t *testing.T) {
+	t.Parallel()
+	amiName := fmt.Sprintf("packer-test-builder-shared-tags-%d", time.Now().Unix())
+	amis := []amazon_acc.AMIHelper{
+		{Region: "us-east-1", Name: amiName},
+		{Region: "us-west-1", Name: amiName},
+	}
+
+	expectedAMITags := map[string]string{
+		"Name":                       "packer-shared-tags-ami",
+		"team":                       "platform",
+		"ec2:SharedTag/status":       "approved",
+		"ec2:SharedTag/build_region": "us-east-1",
+	}
+
+	testCase := &acctest.PluginTestCase{
+		Name:     "amazon-ebs_shared_tags_test",
+		Template: fmt.Sprintf(testBuilderSharedTags, amiName),
+		Teardown: func() error {
+			for _, ami := range amis {
+				if err := ami.CleanUpAmi(); err != nil {
+					t.Logf("ami %s cleanup failed in %s: %s", ami.Name, ami.Region, err)
+				}
+			}
+			return nil
+		},
+		Check: func(buildCommand *exec.Cmd, logfile string) error {
+			if buildCommand.ProcessState != nil {
+				if buildCommand.ProcessState.ExitCode() != 0 {
+					return fmt.Errorf("Bad exit code. Logfile: %s", logfile)
+				}
+			}
+
+			var result error
+			for _, ami := range amis {
+				if err := checkAMITags(ami, expectedAMITags); err != nil {
+					result = multierror.Append(result, err)
+				}
+			}
+			return result
+		},
+	}
+	acctest.TestPlugin(t, testCase)
+}
+
+const testBuilderSharedTags = `
+source "amazon-ebs" "test" {
+	region        = "us-east-1"
+` + hcBaseSourceAMIFilter + `
+	instance_type = "m3.medium"
+	ami_name      = "%s"
+	communicator  = "ssh"
+	ssh_username  = "ubuntu"
+	ami_regions   = ["us-west-1"]
+
+	tags = {
+		"Name"                       = "packer-shared-tags-ami"
+		"team"                       = "platform"
+		"ec2:SharedTag/status"       = "approved"
+		"ec2:SharedTag/build_region" = "{{ .BuildRegion }}"
+	}
+}
+
+build {
+	sources = ["source.amazon-ebs.test"]
 }
 `
