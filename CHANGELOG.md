@@ -2,6 +2,12 @@
 
 Please refer to [releases](https://github.com/hashicorp/packer-plugin-amazon/releases) for the latest CHANGELOG information.
 ---
+## Unreleased
+
+## ✨ Features
+- **AMI shared tags** – Support `ec2:SharedTag/`-prefixed keys in `tags`. These tags are now applied only to the AMI, not its snapshots, so AMI tag sharing no longer fails with `InvalidParameterValue`. ([#740](https://github.com/hashicorp/packer-plugin-amazon/pull/740))
+
+---
 ## 1.8.4 (November 2, 2026)
 
 ## ✨ Features
