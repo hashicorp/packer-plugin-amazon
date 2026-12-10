@@ -8,11 +8,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/hashicorp/go-multierror"
+	awscommon "github.com/hashicorp/packer-plugin-amazon/common"
 	amazon_acc "github.com/hashicorp/packer-plugin-amazon/common/acceptance"
 	"github.com/hashicorp/packer-plugin-sdk/acctest"
 )
@@ -162,6 +165,12 @@ func TestAccBuilder_EbsSharedTags(t *testing.T) {
 		"ec2:SharedTag/status":       "approved",
 		"ec2:SharedTag/build_region": "us-east-1",
 	}
+	// Ordinary tags must still reach the snapshots and `snapshot_tags` must
+	// still override them when shared tags are present.
+	expectedSnapshotTags := map[string]string{
+		"Name": "packer-shared-tags-snapshot",
+		"team": "platform",
+	}
 
 	testCase := &acctest.PluginTestCase{
 		Name:     "amazon-ebs_shared_tags_test",
@@ -186,11 +195,71 @@ func TestAccBuilder_EbsSharedTags(t *testing.T) {
 				if err := checkAMITags(ami, expectedAMITags); err != nil {
 					result = multierror.Append(result, err)
 				}
+				if err := checkAMISnapshotTags(ami, expectedSnapshotTags); err != nil {
+					result = multierror.Append(result, err)
+				}
 			}
 			return result
 		},
 	}
 	acctest.TestPlugin(t, testCase)
+}
+
+func checkAMISnapshotTags(ami amazon_acc.AMIHelper, expected map[string]string) error {
+	images, err := ami.GetAmi()
+	if err != nil || len(images) == 0 {
+		return fmt.Errorf("failed to find ami %s at region %s", ami.Name, ami.Region)
+	}
+	amiNameRegion := fmt.Sprintf("%s/%s", ami.Region, ami.Name)
+
+	var snapshotIDs []string
+	for _, device := range images[0].BlockDeviceMappings {
+		if device.Ebs != nil && device.Ebs.SnapshotId != nil {
+			snapshotIDs = append(snapshotIDs, *device.Ebs.SnapshotId)
+		}
+	}
+	if len(snapshotIDs) == 0 {
+		return fmt.Errorf("no EBS snapshots found for AMI %q", amiNameRegion)
+	}
+
+	ec2Client, err := testEC2Conn(ami.Region)
+	if err != nil {
+		return fmt.Errorf("failed to create EC2 connection: %w", err)
+	}
+	resp, err := ec2Client.DescribeSnapshots(context.TODO(), &ec2.DescribeSnapshotsInput{
+		SnapshotIds: snapshotIDs,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to describe snapshots of AMI %q: %s", amiNameRegion, err)
+	}
+	if len(resp.Snapshots) != len(snapshotIDs) {
+		return fmt.Errorf("expected %d snapshots for AMI %q, got %d", len(snapshotIDs), amiNameRegion, len(resp.Snapshots))
+	}
+
+	var errs error
+	for _, snapshot := range resp.Snapshots {
+		snapshotID := aws.ToString(snapshot.SnapshotId)
+		tags := map[string]string{}
+		for _, tag := range snapshot.Tags {
+			key := aws.ToString(tag.Key)
+			if strings.HasPrefix(key, awscommon.SharedTagPrefix) {
+				errs = multierror.Append(errs, fmt.Errorf("snapshot %s of AMI %q has shared tag %q",
+					snapshotID, amiNameRegion, key))
+			}
+			tags[key] = aws.ToString(tag.Value)
+		}
+		for key, value := range expected {
+			got, ok := tags[key]
+			if !ok {
+				errs = multierror.Append(errs, fmt.Errorf("tag %q not found on snapshot %s of AMI %q",
+					key, snapshotID, amiNameRegion))
+			} else if got != value {
+				errs = multierror.Append(errs, fmt.Errorf("wrong value for tag %q on snapshot %s of AMI %q, expected %q, got %q",
+					key, snapshotID, amiNameRegion, value, got))
+			}
+		}
+	}
+	return errs
 }
 
 const testBuilderSharedTags = `
@@ -208,6 +277,10 @@ source "amazon-ebs" "test" {
 		"team"                       = "platform"
 		"ec2:SharedTag/status"       = "approved"
 		"ec2:SharedTag/build_region" = "{{ .BuildRegion }}"
+	}
+
+	snapshot_tags = {
+		"Name" = "packer-shared-tags-snapshot"
 	}
 }
 
