@@ -5,6 +5,7 @@ package common
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/service/ec2"
@@ -15,8 +16,26 @@ import (
 	"github.com/hashicorp/packer-plugin-sdk/template/interpolate"
 )
 
+// SharedTagPrefix is the key prefix of AMI tags that are visible to every
+// account the AMI is shared with. AWS only supports these on images.
+const SharedTagPrefix = "ec2:SharedTag/"
+
 type TagMap map[string]string
 type EC2Tags []*ec2.Tag
+
+// SplitSharedTags separates tags whose key starts with SharedTagPrefix from
+// the rest, since shared tags cannot be applied to non-image resources.
+// Key validation is left to AWS.
+func (t EC2Tags) SplitSharedTags() (shared EC2Tags, other EC2Tags) {
+	for _, tag := range t {
+		if strings.HasPrefix(aws.StringValue(tag.Key), SharedTagPrefix) {
+			shared = append(shared, tag)
+		} else {
+			other = append(other, tag)
+		}
+	}
+	return shared, other
+}
 
 func (t EC2Tags) Report(ui packersdk.Ui) {
 	for _, tag := range t {

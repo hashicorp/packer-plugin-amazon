@@ -91,6 +91,7 @@ func (s *StepCreateTags) Run(ctx context.Context, state multistep.StateBag) mult
 			return multistep.ActionHalt
 		}
 		amiTags.Report(ui)
+		sharedTags, commonTags := amiTags.SplitSharedTags()
 
 		ui.Say("Creating snapshot tags")
 		snapshotTags, err := TagMap(s.SnapshotTags).EC2Tags(s.Ctx, *ec2conn.Config.Region, state)
@@ -113,10 +114,21 @@ func (s *StepCreateTags) Run(ctx context.Context, state multistep.StateBag) mult
 			// Tag images and snapshots
 
 			var err error
-			if len(amiTags) > 0 {
+			if len(commonTags) > 0 {
 				_, err = regionConn.CreateTags(&ec2.CreateTagsInput{
 					Resources: resourceIds,
-					Tags:      amiTags,
+					Tags:      commonTags,
+				})
+				if err != nil {
+					return err
+				}
+			}
+
+			// Shared tags are only supported on images, not snapshots
+			if len(sharedTags) > 0 {
+				_, err = regionConn.CreateTags(&ec2.CreateTagsInput{
+					Resources: []*string{&ami},
+					Tags:      sharedTags,
 				})
 				if err != nil {
 					return err

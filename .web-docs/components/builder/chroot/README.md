@@ -296,6 +296,12 @@ builders.
   data](#build-template-data) for more information.
   
   The builder no longer adds a "Name": "Packer Builder" entry to the tags.
+  
+  Tags are also applied to the AMI's snapshots, except for tags whose key
+  starts with `ec2:SharedTag/`. These
+  [shared tags](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/Using_Tags.html#sharing-tags)
+  are only supported on AMIs and are visible to all accounts the AMI is
+  shared with, so they are applied to the AMI only.
 
 - `tag` ([]{key string, value string}) - Same as [`tags`](#tags) but defined as a singular repeatable block
   containing a `key` and a `value` field. In HCL2 mode the
