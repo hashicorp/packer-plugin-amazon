@@ -82,12 +82,18 @@ func (s *StepCreateSSMTunnel) Run(ctx context.Context, state multistep.StateBag)
 	ec2Client := state.Get("ec2v2").(clients.Ec2Client)
 
 	ssmconn := ssm.NewFromConfig(s.AwsConfig)
+	ssmEndpoint, err := resolveSSMEndpoint(ctx, ssmconn)
+	if err != nil {
+		// session-manager-plugin falls back to its default endpoint when none is given.
+		log.Printf("[WARN] ssm: unable to resolve SSM endpoint, session-manager-plugin will use its default: %s", err)
+	}
 	session := pssm.Session{
 		SvcClient:                ssmconn,
 		InstanceID:               aws.ToString(instance.InstanceId),
 		RemotePort:               s.RemotePortNumber,
 		LocalPort:                s.LocalPortNumber,
 		Region:                   s.Region,
+		Endpoint:                 ssmEndpoint,
 		Ec2Client:                ec2Client,
 		DocumentName:             s.DocumentName,
 		RestartOnAgentDisconnect: s.ReconnectOnReboot,
@@ -192,4 +198,24 @@ func (s *StepCreateSSMTunnel) ConfigureLocalHostPort(ctx context.Context) error 
 
 	return nil
 
+}
+
+// resolveSSMEndpoint returns the SSM API endpoint that client sends requests to,
+// e.g. https://ssm.us-east-1.amazonaws.com, honouring any custom endpoint,
+// FIPS or dual-stack configuration.
+func resolveSSMEndpoint(ctx context.Context, client *ssm.Client) (string, error) {
+	o := client.Options()
+	params := ssm.EndpointParameters{
+		UseDualStack: aws.Bool(o.EndpointOptions.UseDualStackEndpoint == aws.DualStackEndpointStateEnabled),
+		UseFIPS:      aws.Bool(o.EndpointOptions.UseFIPSEndpoint == aws.FIPSEndpointStateEnabled),
+		Endpoint:     o.BaseEndpoint,
+	}
+	if o.Region != "" {
+		params.Region = aws.String(o.Region)
+	}
+	endpoint, err := o.EndpointResolverV2.ResolveEndpoint(ctx, params)
+	if err != nil {
+		return "", err
+	}
+	return endpoint.URI.String(), nil
 }

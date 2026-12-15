@@ -86,6 +86,7 @@ func (s *StepCreateSSMTunnel) Run(ctx context.Context, state multistep.StateBag)
 		RemotePort:   s.RemotePortNumber,
 		LocalPort:    s.LocalPortNumber,
 		Region:       s.Region,
+		Endpoint:     ssmconn.Endpoint,
 		Ec2Conn:      ec2Conn,
 		DocumentName: s.DocumentName,
 

@@ -32,6 +32,28 @@ func (f *fakeSSM) GetConnectionStatusWithContext(_ aws.Context, _ *ssm.GetConnec
 	return &ssm.GetConnectionStatusOutput{Status: aws.String(status)}, nil
 }
 
+func (f *fakeSSM) StartSessionWithContext(_ aws.Context, _ *ssm.StartSessionInput, _ ...request.Option) (*ssm.StartSessionOutput, error) {
+	return &ssm.StartSessionOutput{
+		SessionId:  aws.String("session-1"),
+		StreamUrl:  aws.String("wss://example.invalid"),
+		TokenValue: aws.String("token"),
+	}, nil
+}
+
+func TestSession_getCommand_PassesSSMEndpointNotStreamURL(t *testing.T) {
+	s := Session{
+		SvcClient: &fakeSSM{}, InstanceID: "i-123", Region: "us-east-1", LocalPort: 8000, RemotePort: 22,
+		Endpoint: "https://ssm.us-east-1.amazonaws.com",
+	}
+	args, _, err := s.getCommand(context.Background())
+	if err != nil {
+		t.Fatalf("getCommand: %s", err)
+	}
+	if got := args[5]; got != s.Endpoint {
+		t.Fatalf("session-manager-plugin endpoint argument = %q, want %q", got, s.Endpoint)
+	}
+}
+
 func checkAll(m *agentConnectionMonitor, n int) []bool {
 	got := make([]bool, n)
 	for i := range got {
