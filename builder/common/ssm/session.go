@@ -33,6 +33,9 @@ type Session struct {
 	LocalPort, RemotePort int
 	Ec2Conn               *ec2.EC2
 	DocumentName          string
+	// Endpoint is the SSM API endpoint session-manager-plugin uses to call
+	// ResumeSession when the data channel drops, e.g. the SSM client's Endpoint.
+	Endpoint string
 	// RestartOnAgentDisconnect restarts the port forwarding session when the SSM agent on
 	// the instance disconnects from Session Manager, e.g. during a reboot.
 	RestartOnAgentDisconnect bool
@@ -140,7 +143,7 @@ func (s Session) getCommand(ctx context.Context) ([]string, string, error) {
 		"StartSession",
 		"", // ProfileName
 		string(sessionParameters),
-		*session.StreamUrl,
+		s.Endpoint,
 	}
 	return args, *session.SessionId, nil
 }
