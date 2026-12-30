@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/hashicorp/packer-plugin-amazon/common/awserrors"
 	"github.com/hashicorp/packer-plugin-amazon/common/clients"
 	"github.com/hashicorp/packer-plugin-sdk/multistep"
 )
@@ -475,6 +476,18 @@ func (w *AWSPollingConfig) WaitUntilAMIAvailable(ctx context.Context, client cli
 			o.MinDelay = 5 * time.Second // Set a default 5-second delay
 		})
 	}
+
+	waiterOpts = append(waiterOpts, func(o *ec2.ImageAvailableWaiterOptions) {
+		defaultRetryable := o.Retryable
+		o.Retryable = func(ctx context.Context, input *ec2.DescribeImagesInput, output *ec2.DescribeImagesOutput, err error) (bool, error) {
+			// EC2 is eventually consistent, so a new AMI may not be visible yet.
+			if awserrors.Matches(err, "InvalidAMIID.NotFound", "") {
+				log.Printf("AMI (%s) not found yet, retrying: %s", imageId, err)
+				return true, nil
+			}
+			return defaultRetryable(ctx, input, output, err)
+		}
+	})
 
 	err := ec2.NewImageAvailableWaiter(client).Wait(ctx, imageInput, *pollingOptions.MaxWaitTime, waiterOpts...)
 
