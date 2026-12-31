@@ -134,7 +134,7 @@ func (s Session) getCommand(ctx context.Context) ([]string, string, error) {
 	var session *ssm.StartSessionOutput
 	err := retry.Config{
 		ShouldRetry: func(err error) bool { return awserrors.Matches(err, "TargetNotConnected", "") },
-		RetryDelay:  (&retry.Backoff{InitialBackoff: 200 * time.Millisecond, MaxBackoff: 60 * time.Second, Multiplier: 2}).Linear,
+		RetryDelay:  (&retry.Backoff{InitialBackoff: 200 * time.Millisecond, MaxBackoff: 5 * time.Second, Multiplier: 2}).Linear,
 	}.Run(ctx, func(ctx context.Context) (err error) {
 		session, err = s.SvcClient.StartSession(ctx, input)
 		return err
